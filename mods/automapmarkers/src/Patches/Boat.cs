@@ -17,8 +17,12 @@ namespace Egocarib.AutoMapMarkers.Patches
         /// <summary>
         /// Captures the player's current mount before TryUnmount clears it.
         /// </summary>
+        /// <remarks>
+        /// Targets TryUnmount(bool force): the parameterless overload forwards to it, so this
+        /// covers both call paths without running twice.
+        /// </remarks>
         [HarmonyPrefix]
-        [HarmonyPatch("TryUnmount")]
+        [HarmonyPatch("TryUnmount", typeof(bool))]
         public static void TryUnmountPrefix(EntityAgent __instance)
         {
             CapturedSeat = null;
@@ -33,7 +37,7 @@ namespace Egocarib.AutoMapMarkers.Patches
         /// After dismounting from a boat, creates a map marker at the boat's position.
         /// </summary>
         [HarmonyPostfix]
-        [HarmonyPatch("TryUnmount")]
+        [HarmonyPatch("TryUnmount", typeof(bool))]
         public static void TryUnmountPostfix(EntityAgent __instance, bool __result)
         {
             IMountableSeat seat = CapturedSeat;
