@@ -99,19 +99,7 @@ namespace Egocarib.AutoMapMarkers.Settings
             var settings = new MapMarkerConfig.Settings();
             string settingsPath = Path.Combine(modConfigPath, SettingsFolder, SettingsFileName);
 
-            SettingsFile settingsFile = null;
-            if (File.Exists(settingsPath))
-            {
-                try
-                {
-                    string json = File.ReadAllText(settingsPath);
-                    settingsFile = JsonConvert.DeserializeObject<SettingsFile>(json);
-                }
-                catch (Exception ex)
-                {
-                    MessageUtil.LogError($"Failed to load {SettingsFileName}: {ex.Message}. Using defaults.");
-                }
-            }
+            SettingsFile settingsFile = ReadSettingsFile(settingsPath);
 
             // Apply boolean toggles from settings file (or use defaults)
             if (settingsFile != null)
@@ -166,7 +154,27 @@ namespace Egocarib.AutoMapMarkers.Settings
         }
 
         /// <summary>
+        /// Reads and parses settings.json. Returns null if it doesn't exist or can't be read.
+        /// </summary>
+        private static SettingsFile ReadSettingsFile(string settingsPath)
+        {
+            if (!File.Exists(settingsPath))
+                return null;
+            try
+            {
+                return JsonConvert.DeserializeObject<SettingsFile>(File.ReadAllText(settingsPath));
+            }
+            catch (Exception ex)
+            {
+                MessageUtil.LogError($"Failed to load {SettingsFileName}: {ex.Message}. Using defaults.");
+                return null;
+            }
+        }
+
+        /// <summary>
         /// Saves settings to settings.json, computing diffs against definition defaults.
+        /// Saved overrides for markers that aren't defined this session (e.g. their mod isn't
+        /// installed right now) are carried over, so they apply again when the marker returns.
         /// </summary>
         public static void SaveSettings(string modConfigPath, MapMarkerConfig.Settings settings, List<MarkerCategoryDef> definitions)
         {
@@ -186,22 +194,27 @@ namespace Egocarib.AutoMapMarkers.Settings
                 DisableAllModFeatures = settings.DisableAllModFeatures
             };
 
+            var definedLabels = new HashSet<string>(CustomMarkerEntries.Select(e => e.Label));
+
             // Compute diffs: for each definition entry, check if the current setting differs from default
             foreach (var category in definitions)
             {
                 foreach (var entry in category.Entries)
                 {
+                    definedLabels.Add(entry.Label);
                     var currentSetting = GetGrouperField(settings, entry.Label);
-                    if (currentSetting == null) continue;
-
-                    var over = ComputeOverride(entry.Defaults, currentSetting);
-                    if (over != null)
-                        settingsFile.MarkerOverrides[entry.Label] = over;
+                    if (currentSetting != null)
+                    {
+                        var over = ComputeOverride(entry.Defaults, currentSetting);
+                        if (over != null)
+                            settingsFile.MarkerOverrides[entry.Label] = over;
+                    }
 
                     if (entry.ExpandableEntries != null)
                     {
                         foreach (var subEntry in entry.ExpandableEntries)
                         {
+                            definedLabels.Add(subEntry.Label);
                             var subSetting = GetGrouperField(settings, subEntry.Label);
                             if (subSetting == null) continue;
                             var subOver = ComputeOverride(subEntry.Defaults, subSetting);
@@ -228,6 +241,16 @@ namespace Egocarib.AutoMapMarkers.Settings
                 Directory.CreateDirectory(settingsDir);
 
             string settingsPath = Path.Combine(settingsDir, SettingsFileName);
+            var previousOverrides = ReadSettingsFile(settingsPath)?.MarkerOverrides;
+            if (previousOverrides != null)
+            {
+                foreach (var (label, over) in previousOverrides)
+                {
+                    if (!definedLabels.Contains(label))
+                        settingsFile.MarkerOverrides[label] = over;
+                }
+            }
+
             string json = JsonConvert.SerializeObject(settingsFile, Formatting.Indented);
             File.WriteAllText(settingsPath, json);
         }

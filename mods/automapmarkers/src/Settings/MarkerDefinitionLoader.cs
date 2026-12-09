@@ -85,6 +85,7 @@ namespace Egocarib.AutoMapMarkers.Settings
                 var coreCategories = LoadDefinitionFile(coreFilePath);
                 if (coreCategories != null)
                 {
+                    RemoveDefinitionsForMissingMods(coreCategories, api.ModLoader.IsModEnabled, CoreFileName);
                     foreach (var category in coreCategories)
                     {
                         foreach (var entry in category.Entries)
@@ -126,12 +127,14 @@ namespace Egocarib.AutoMapMarkers.Settings
                 {
                     var addonCategories = LoadDefinitionFile(addonFile);
                     if (addonCategories == null) continue;
+                    RemoveDefinitionsForMissingMods(addonCategories, api.ModLoader.IsModEnabled, Path.GetFileName(addonFile));
 
                     MergeAddonCategories(addonCategories, mergedCategories, Path.GetFileName(addonFile));
                 }
             }
 
             var result = mergedCategories.Values.ToList();
+            RemoveDuplicateLabels(result);
             int totalEntries = result.Sum(c => c.Entries.Count);
             MessageUtil.Log($"Marker definitions loaded: {result.Count} categories, {totalEntries} entries.");
             return result;
@@ -171,6 +174,7 @@ namespace Egocarib.AutoMapMarkers.Settings
 
                 var addonCategories = LoadDefinitionJson(asset.ToText(), assetPath);
                 if (addonCategories == null) continue;
+                RemoveDefinitionsForMissingMods(addonCategories, api.ModLoader.IsModEnabled, assetPath);
 
                 MergeAddonCategories(addonCategories, mergedCategories, assetPath);
                 MessageUtil.Log($"    Loaded asset-based addon definitions from '{assetPath}'");
@@ -501,6 +505,105 @@ namespace Egocarib.AutoMapMarkers.Settings
                 }
             }
             return (null, false);
+        }
+
+        /// <summary>
+        /// Makes every marker label unique across all categories and sub-entries. Labels identify a
+        /// marker's settings and its settings-menu row, so a repeat (e.g. the same label in Surface Ore
+        /// and Deep Ore, which share a tab) would break both. Built-in labels always win; otherwise the
+        /// first occurrence is kept and later ones are dropped with a log line.
+        /// </summary>
+        internal static void RemoveDuplicateLabels(List<MarkerCategoryDef> categories)
+        {
+            var usedLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var category in categories)
+            {
+                foreach (var entry in category.Entries)
+                {
+                    if (entry.IsCore && entry.Label != null) usedLabels.Add(entry.Label);
+                    if (entry.ExpandableEntries == null) continue;
+                    foreach (var sub in entry.ExpandableEntries)
+                        if (sub.IsCore && sub.Label != null) usedLabels.Add(sub.Label);
+                }
+            }
+
+            foreach (var category in categories)
+            {
+                category.Entries.RemoveAll(entry => !entry.IsCore && IsRepeat(entry));
+                foreach (var entry in category.Entries)
+                    entry.ExpandableEntries?.RemoveAll(sub => !sub.IsCore && IsRepeat(sub));
+            }
+
+            bool IsRepeat(MarkerEntryDef entry)
+            {
+                if (entry.Label == null || usedLabels.Add(entry.Label))
+                    return false;
+                MessageUtil.Log($"    Entry '{entry.Label}' from '{entry.Source}' skipped - another marker already uses that label.");
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Removes the categories, entries, sub-entries and patches of one definition file whose
+        /// RequiresAllMods / RequiresAnyMod requirement isn't met, as if the file didn't contain them.
+        /// </summary>
+        internal static void RemoveDefinitionsForMissingMods(List<MarkerCategoryDef> categories, System.Func<string, bool> isModEnabled, string sourceName)
+        {
+            categories.RemoveAll(category =>
+            {
+                if (RequirementMet(category.RequiresAllMods, category.RequiresAnyMod, null, isModEnabled))
+                    return false;
+                MessageUtil.Log($"    Category '{category.Category}' from '{sourceName}' skipped - required mods not loaded.");
+                return true;
+            });
+
+            foreach (var category in categories)
+            {
+                RemoveEntriesForMissingMods(category.Entries, isModEnabled, sourceName);
+                category.Patches?.RemoveAll(patch =>
+                {
+                    if (RequirementMet(patch.RequiresAllMods, patch.RequiresAnyMod, patch.RequiredMods, isModEnabled))
+                    {
+                        RemoveEntriesForMissingMods(patch.AddExpandableEntries, isModEnabled, sourceName);
+                        return false;
+                    }
+                    MessageUtil.Log($"    Patch for '{patch.TargetLabel}' from '{sourceName}' skipped - required mods not loaded.");
+                    return true;
+                });
+            }
+        }
+
+        private static void RemoveEntriesForMissingMods(List<MarkerEntryDef> entries, System.Func<string, bool> isModEnabled, string sourceName)
+        {
+            entries?.RemoveAll(entry =>
+            {
+                if (RequirementMet(entry.RequiresAllMods, entry.RequiresAnyMod, entry.RequiredMods, isModEnabled))
+                {
+                    RemoveEntriesForMissingMods(entry.ExpandableEntries, isModEnabled, sourceName);
+                    return false;
+                }
+                MessageUtil.Log($"    Entry '{entry.Label}' from '{sourceName}' skipped - required mods not loaded.");
+                return true;
+            });
+        }
+
+        /// <param name="legacyRequiredMods">The deprecated fork key RequiredMods; same meaning as requiresAnyMod.</param>
+        private static bool RequirementMet(List<string> requiresAllMods, List<string> requiresAnyMod,
+            List<string> legacyRequiredMods, System.Func<string, bool> isModEnabled)
+        {
+            return ModIds(requiresAllMods).All(isModEnabled)
+                && AnyLoaded(requiresAnyMod)
+                && AnyLoaded(legacyRequiredMods);
+
+            bool AnyLoaded(List<string> modIds)
+            {
+                var ids = ModIds(modIds).ToList();
+                return ids.Count == 0 || ids.Any(isModEnabled);
+            }
+
+            // Blank entries are ignored and surrounding spaces trimmed (the game's lookup throws on null)
+            static IEnumerable<string> ModIds(List<string> modIds) =>
+                modIds?.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()) ?? Enumerable.Empty<string>();
         }
 
         /// <summary>

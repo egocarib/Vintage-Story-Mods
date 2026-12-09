@@ -882,22 +882,33 @@ namespace Egocarib.AutoMapMarkers.Settings
                     }
                 }
 
+                private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> UnusableColorsLogged = new();
+
                 [JsonIgnore]
                 public int? MarkerColorIntegerNoAlpha
                 {
                     get
                     {
                         string color = MarkerColor?.Trim();
-                        if (string.IsNullOrEmpty(color))
-                            return null;
-                        if (color.StartsWith("#", StringComparison.Ordinal))
+                        if (!string.IsNullOrEmpty(color))
                         {
-                            return Int32.TryParse(color.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int argb)
-                                ? argb
-                                : null;
+                            if (color.StartsWith("#", StringComparison.Ordinal))
+                            {
+                                if (Int32.TryParse(color.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int argb))
+                                    return argb;
+                            }
+                            else
+                            {
+                                System.Drawing.Color namedColor = System.Drawing.Color.FromName(color);
+                                if (namedColor.IsKnownColor)
+                                    return namedColor.ToArgb();
+                            }
                         }
-                        System.Drawing.Color namedColor = System.Drawing.Color.FromName(color);
-                        return namedColor.IsKnownColor ? namedColor.ToArgb() : null;
+
+                        // Unusable color: still create markers, in black, and say so once per value
+                        if (UnusableColorsLogged.TryAdd(MarkerColor ?? "", true))
+                            MessageUtil.LogError($"Marker '{MarkerTitle}' has color '{MarkerColor}', which is not a known color name or #RRGGBB code - using black.");
+                        return System.Drawing.Color.Black.ToArgb();
                     }
                 }
 
