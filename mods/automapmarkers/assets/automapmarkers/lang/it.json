@@ -1,6 +1,5 @@
 {
   "egocarib-mapmarkers:modname": "Marcatori Automatici",
-  "egocarib-mapmarkers:server-warning": "La mod Auto Map Markers non è riuscita a connettersi al server e potrebbe non funzionare come previsto. Se si è su un server multigiocatore, la mod deve essere installata sul server per funzionare.",
   "egocarib-mapmarkers:config-menu-title": "Configurazioni Auto Map Marker",
   "egocarib-mapmarkers:config-menu-section-header1": "Marcatori Automatici",
   "egocarib-mapmarkers:not-saved-warning": "Impostazioni di Auto Map Marker non salvate: le impostazioni includono colori o nomi non validi.",

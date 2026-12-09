@@ -1,6 +1,5 @@
 {
   "egocarib-mapmarkers:modname": "Auto Map Markers",
-  "egocarib-mapmarkers:server-warning": "Мод Auto Map Markers не смог подключиться к серверу и может работать неисправно. Убедитесь, что мод установлен на многопользовательском сервере для правильной работы.",
   "egocarib-mapmarkers:config-menu-title": "Настройки Auto Map Marker",
   "egocarib-mapmarkers:config-menu-section-header1": "Автоматические метки на карте",
   "egocarib-mapmarkers:not-saved-warning": "Наcтройки Auto Map Marker не были сохранены: Настройки содержат неправильные цвета или названия.",

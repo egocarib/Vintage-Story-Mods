@@ -1,12 +1,11 @@
 ﻿using Egocarib.AutoMapMarkers.Settings;
 using Egocarib.AutoMapMarkers.Utilities;
+using Egocarib.AutoMapMarkers.Waypoints;
 using ProtoBuf;
 using System;
 using System.IO;
-using System.Timers;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
-using Vintagestory.API.Config;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
 using static Egocarib.AutoMapMarkers.Settings.MapMarkerConfig.Settings;
@@ -60,7 +59,8 @@ namespace Egocarib.AutoMapMarkers.Network
     /// <summary>
     /// Network handler for Auto Map Markers mod. Facilitates communication between the
     /// client, which may request that a waypoint be created, and the server, which creates 
-    /// the waypoints and syncs them back to the client.
+    /// the waypoints and syncs them back to the client. When the server doesn't have the mod,
+    /// client requests go through <see cref="WaypointCommandSetup.Sender"/> (vanilla /waypoint commands) instead.
     /// </summary>
     public class MapMarkerNetwork
     {
@@ -71,9 +71,36 @@ namespace Egocarib.AutoMapMarkers.Network
         public const string ChannelID = "Egocarib.AutoMapMarkers.Network.MapMarkerChannel";
         private const int HandshakeIntervalMs = 1000;
         private const int MaxConnectionAttempts = 9;
-        private Timer ClientHandshakeTimer;
+        private long HandshakeCallbackId;
         private int ConnectionCheckAttempts = 0;
-        private bool ConnectionWarningSent = false;
+
+        /// <summary>
+        /// Test switch: always use the /waypoint command transport, even when the server has the mod
+        /// (e.g. in single player). Set with the AMM_TEST_NO_SERVER_MOD environment variable.
+        /// </summary>
+        private static readonly bool ForceCommandTransport =
+            !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AMM_TEST_NO_SERVER_MOD"));
+
+        /// <summary>True when the server has the mod, so requests use the mod's network channel.</summary>
+        private bool ServerHasMod => !ForceCommandTransport && ClientNetworkChannel?.Connected == true;
+
+        /// <summary>
+        /// False when the server would refuse /waypoint commands: maps are disallowed in the world
+        /// config, or the player lacks the chat privilege the command requires.
+        /// </summary>
+        private bool CanUseWaypointCommands
+        {
+            get
+            {
+                var clientAPI = CoreAPI as ICoreClientAPI;
+                IClientPlayer player = clientAPI?.World?.Player;
+                if (player == null)
+                    return false;
+                return clientAPI.World.Config.GetBool("allowMap", true)
+                    && Array.IndexOf(player.Privileges, Privilege.chat) >= 0;
+            }
+        }
+        private bool WaypointCommandsUnavailableLogged;
 
         public MapMarkerNetwork(ICoreAPI api)
         {
@@ -208,7 +235,7 @@ namespace Egocarib.AutoMapMarkers.Network
         }
 
         /// <summary>
-        /// Validates that a client request can proceed: correct side, mod enabled, channel connected.
+        /// Validates that a client request can proceed: correct side, mod enabled.
         /// Returns the current mod settings if valid, or null if the request should be aborted.
         /// </summary>
         private MapMarkerConfig.Settings ValidateClientRequest(string operationName)
@@ -224,9 +251,13 @@ namespace Egocarib.AutoMapMarkers.Network
                 MessageUtil.Log($"Suppressed {operationName} - mod features are currently disabled.");
                 return null;
             }
-            if (!ClientNetworkChannel.Connected)
+            if (!ServerHasMod && !CanUseWaypointCommands)
             {
-                MessageUtil.LogError($"Not connected to mod instance on server - unable to perform {operationName}.");
+                if (!WaypointCommandsUnavailableLogged)
+                {
+                    WaypointCommandsUnavailableLogged = true;
+                    MessageUtil.Log("Mod not installed on server, and the server doesn't allow /waypoint commands for this player (maps disabled or no chat privilege) - map markers are unavailable.");
+                }
                 return null;
             }
             return modSettings;
@@ -238,10 +269,16 @@ namespace Egocarib.AutoMapMarkers.Network
         /// <remarks>
         /// Side: client only
         /// </remarks>
-        public void RequestWaypointFromServer(Vec3d position, AutoMapMarkerSetting settings, bool sendChatMessage, string dynamicTitleComponent = null)
+        public void RequestAddWaypoint(Vec3d position, AutoMapMarkerSetting settings, bool sendChatMessage, string dynamicTitleComponent = null)
         {
             var modSettings = ValidateClientRequest("map marker creation");
             if (modSettings == null) return;
+
+            if (!ServerHasMod)
+            {
+                WaypointCommandSetup.Sender?.RequestAddWaypoint(position, settings, sendChatMessage, dynamicTitleComponent, modSettings.LabelCoordinates);
+                return;
+            }
 
             var waypointRequest = new ClientWaypointRequest
             {
@@ -260,9 +297,15 @@ namespace Egocarib.AutoMapMarkers.Network
         /// <remarks>
         /// Side: client only
         /// </remarks>
-        public void RequestNearestWaypointDeletionFromServer(bool sendChatMessage)
+        public void RequestDeleteNearestWaypoint(bool sendChatMessage)
         {
             if (ValidateClientRequest("map marker deletion") == null) return;
+
+            if (!ServerHasMod)
+            {
+                WaypointCommandSetup.Sender?.RequestDeleteNearestWaypoint(sendChatMessage);
+                return;
+            }
 
             var waypointRequest = new ClientWaypointDeleteRequest
             {
@@ -278,9 +321,16 @@ namespace Egocarib.AutoMapMarkers.Network
         /// <remarks>
         /// Side: client only
         /// </remarks>
-        public void RequestWaypointDeletionAtPositionFromServer(Vec3d position, bool sendChatMessage, string titlePattern, double maxRadius)
+        public void RequestDeleteWaypointAt(Vec3d position, bool sendChatMessage, string titlePattern, double maxRadius)
         {
             if (ValidateClientRequest("map marker deletion") == null) return;
+
+            if (!ServerHasMod)
+            {
+                WaypointCommandSetup.Sender?.RequestDeleteNearestWaypoint(sendChatMessage, position, titlePattern,
+                    maxRadius > 0 ? maxRadius : double.MaxValue);
+                return;
+            }
 
             var waypointRequest = new ClientWaypointDeleteRequest
             {
@@ -293,7 +343,7 @@ namespace Egocarib.AutoMapMarkers.Network
         }
 
         /// <summary>
-        /// Initiates a handshake with the server to confirm that the mod is installed on the server.
+        /// Checks once per <see cref="HandshakeIntervalMs"/> (on the main thread) whether the server has the mod.
         /// </summary>
         /// <remarks>
         /// Side: client only
@@ -305,22 +355,25 @@ namespace Egocarib.AutoMapMarkers.Network
                 MessageUtil.LogError("Tried to initiate handshake from server-side thread.");
                 return;
             }
-            ClientHandshakeTimer = new Timer(HandshakeIntervalMs);
-            ClientHandshakeTimer.Elapsed += ClientConnectivityCheck;
-            ClientHandshakeTimer.Start();
+            HandshakeCallbackId = CoreAPI.Event.RegisterCallback(_ => ClientConnectivityCheck(), HandshakeIntervalMs);
         }
 
         /// <summary>
-        /// Runs after the server acknowledges the handshake from the client, or after 10 seconds elapse.
+        /// Runs until the server acknowledges the handshake, or until <see cref="MaxConnectionAttempts"/>
+        /// checks have passed, after which requests use the /waypoint command transport.
         /// </summary>
         /// <remarks>
         /// Side: client only
         /// </remarks>
-        private void ClientConnectivityCheck(Object source = null, ElapsedEventArgs e = null)
+        private void ClientConnectivityCheck()
         {
+            HandshakeCallbackId = 0;
             if (ClientNetworkChannel.Connected)
             {
-                MessageUtil.Log("Successfully established connection with the server.");
+                if (ForceCommandTransport)
+                    MessageUtil.Log("Test override AMM_TEST_NO_SERVER_MOD is set - using /waypoint chat commands even though the server has the mod.");
+                else
+                    MessageUtil.Log("Successfully established connection with the server.");
                 if (!MapMarkerConfig.CheckIfSettingsExist(CoreAPI))
                 {
                     MessageUtil.Log("No existing config file detected for Auto Map Marker mod. Downloading the server's default settings for Auto Map Markers.");
@@ -329,23 +382,13 @@ namespace Egocarib.AutoMapMarkers.Network
             }
             else if (++ConnectionCheckAttempts > MaxConnectionAttempts)
             {
-                var clientAPI = CoreAPI as ICoreClientAPI;
-                if (clientAPI == null || clientAPI.IsSinglePlayer == false)
-                {
-                    if (!ConnectionWarningSent)
-                    {
-                        ConnectionWarningSent = true;  // Ensure only a single chat warning appears
-                        MessageUtil.Chat(Lang.Get("egocarib-mapmarkers:server-warning"));
-                        MapMarkerConfig.GetSettings(CoreAPI); //Ensure that a config file is generated
-                    }
-                }
+                MessageUtil.Log("Mod not installed on server - using /waypoint chat commands.");
+                MapMarkerConfig.GetSettings(CoreAPI); //Ensure that a config file is generated
             }
             else
             {
-                return;
+                HandshakeCallbackId = CoreAPI.Event.RegisterCallback(_ => ClientConnectivityCheck(), HandshakeIntervalMs);
             }
-            ClientHandshakeTimer?.Stop();
-            ClientHandshakeTimer?.Dispose();
         }
 
         /// <summary>
@@ -356,8 +399,11 @@ namespace Egocarib.AutoMapMarkers.Network
         /// </remarks>
         public void Dispose()
         {
-            ClientHandshakeTimer?.Stop();
-            ClientHandshakeTimer?.Dispose();
+            if (HandshakeCallbackId != 0)
+            {
+                CoreAPI.Event.UnregisterCallback(HandshakeCallbackId);
+                HandshakeCallbackId = 0;
+            }
         }
     }
 }

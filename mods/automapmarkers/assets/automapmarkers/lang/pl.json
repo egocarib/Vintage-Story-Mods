@@ -1,6 +1,5 @@
 {
   "egocarib-mapmarkers:modname": "Automatyczny znacznik map",
-  "egocarib-mapmarkers:server-warning": "Modyfikacja nie była w stanie połączyć się z serwerem i może nie działać zgodnie z oczekiwaniami. Jeśli jesteś na serwerze wieloosobowym, to modyfikacja musi być zainstalowana na serwerze, aby działać.",
   "egocarib-mapmarkers:config-menu-title": "Ustawienia Auto Map Marker",
   "egocarib-mapmarkers:config-menu-section-header1": "Automatyczne znaczniki mapy",
   "egocarib-mapmarkers:not-saved-warning": "Ustawienia automatycznego znacznika mapy nie zostały zapisane: Ustawienia zawierają nieprawidłowe kolory lub nazwy.",

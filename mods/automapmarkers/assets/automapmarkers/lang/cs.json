@@ -1,6 +1,5 @@
 {
   "egocarib-mapmarkers:modname": "Automatické mapování značek",
-  "egocarib-mapmarkers:server-warning": "Auto Map Markers mod se nemohl připojit k serveru a nemusí fungovat podle očekávání. Pokud jste na serveru pro více hráčů, musí být mod nainstalován na serveru, aby fungoval.",
   "egocarib-mapmarkers:config-menu-title": "Nastavení značky automatického mapování",
   "egocarib-mapmarkers:config-menu-section-header1": "Automatické mapové značky",
   "egocarib-mapmarkers:not-saved-warning": "Nastavení značek automatického mapování nebylo uloženo. Nastavení zahrnovalo neplatné barvy nebo jména.",

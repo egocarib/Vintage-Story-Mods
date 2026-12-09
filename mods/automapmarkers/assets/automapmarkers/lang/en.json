@@ -1,6 +1,5 @@
 {
   "egocarib-mapmarkers:modname": "Auto Map Markers",
-  "egocarib-mapmarkers:server-warning": "Auto Map Markers mod was unable to connect to the server, and may not work as expected. If you are on a multiplayer server, the mod needs to be installed on the server to function.",
 
   "egocarib-mapmarkers:config-menu-title": "Auto Map Marker Settings",
   "egocarib-mapmarkers:config-menu-section-header1": "Automatic Map Markers",

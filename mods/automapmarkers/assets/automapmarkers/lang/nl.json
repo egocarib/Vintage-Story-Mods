@@ -1,6 +1,5 @@
 {
   "egocarib-mapmarkers:modname": "Auto Kaart Markeringen",
-  "egocarib-mapmarkers:server-warning": "Auto Kaart Markeringen mod kon geen verbinding maken met de server en werkt mogelijk niet zoals verwacht. Als je op een multiplayer server bent, moet de mod worden geïnstalleerd op de server om te kunnen functioneren.",
   "egocarib-mapmarkers:config-menu-title": "Auto Kaart Markeringen Instellingen",
   "egocarib-mapmarkers:config-menu-section-header1": "Automatische kaart markeringen",
   "egocarib-mapmarkers:not-saved-warning": "Auto Kaart Markeringen instellingen niet opgeslagen: instellingen bevatten ongeldige kleuren of namen.",

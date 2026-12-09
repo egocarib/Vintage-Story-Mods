@@ -26,6 +26,10 @@ namespace Egocarib.AutoMapMarkers.Patches
             if (MapMarkerMod.CoreClientAPI == null)
                 return;
 
+            // In single player the server thread also runs this method; only the client's harvest counts.
+            if (plr?.Entity?.World?.Side != Vintagestory.API.Common.EnumAppSide.Client)
+                return;
+
             MapMarkerConfig.Settings config = MapMarkerConfig.GetSettings(MapMarkerMod.CoreAPI);
             if (config?.EnableMarkOnInteract != true)
                 return;
@@ -51,7 +55,7 @@ namespace Egocarib.AutoMapMarkers.Patches
             var settings = thing.GetMapMarkerSettings();
             string dynamicTitleComponent = thing.DynamicTitleComponent;
 
-            MapMarkerMod.Network?.RequestWaypointFromServer(
+            MapMarkerMod.Network?.RequestAddWaypoint(
                 position: pos.ToVec3d(),
                 settings: settings,
                 sendChatMessage: config.ChatNotifyOnWaypointCreation,

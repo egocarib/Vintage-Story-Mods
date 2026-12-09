@@ -1,6 +1,5 @@
 {
   "egocarib-mapmarkers:modname": "自动地图标记",
-  "egocarib-mapmarkers:server-warning": "自动地图标记模组无法连接到服务器，可能无法正常工作。 如果您在多人游戏服务器上，需要在服务器上安装此模组才能运行。",
   "egocarib-mapmarkers:config-menu-title": "自动地图标记设置",
   "egocarib-mapmarkers:config-menu-section-header1": "自动地图标记",
   "egocarib-mapmarkers:not-saved-warning": "自动地图标记设置未保存：设置包含无效的颜色或名称。",

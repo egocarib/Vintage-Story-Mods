@@ -71,7 +71,7 @@ namespace Egocarib.AutoMapMarkers.Patches
             // Attempt to create a waypoint
             if (MapMarkerMod.Network != null)
             {
-                MapMarkerMod.Network.RequestWaypointFromServer
+                MapMarkerMod.Network.RequestAddWaypoint
                 (
                     position: blockPos.ToVec3d(),
                     settings: settings,

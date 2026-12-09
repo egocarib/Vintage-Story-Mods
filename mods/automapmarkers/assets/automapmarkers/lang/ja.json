@@ -1,6 +1,5 @@
 {
   "egocarib-mapmarkers:modname": "Auto Map Markers（自動地図マーカー）",
-  "egocarib-mapmarkers:server-warning": "自動地図マーカーMODがサーバーに接続できず、期待通りに動作しない可能性があります。マルチプレイヤーサーバーにいる場合、MODを機能させるためにはサーバーにインストールする必要があります。",
   "egocarib-mapmarkers:config-menu-title": "自動地図マーカーの設定",
   "egocarib-mapmarkers:config-menu-section-header1": "Auto Map Markers（自動地図マーカー）",
   "egocarib-mapmarkers:not-saved-warning": "自動地図マーカーの設定が保存できませんでした。: 設定に無効な色や名前が含まれています。",

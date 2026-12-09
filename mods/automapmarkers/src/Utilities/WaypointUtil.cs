@@ -1,9 +1,9 @@
 ﻿using Egocarib.AutoMapMarkers.Settings;
+using Egocarib.AutoMapMarkers.Waypoints;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using Vintagestory.API.Config;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
@@ -15,13 +15,11 @@ namespace Egocarib.AutoMapMarkers.Utilities
     {
         private readonly WaypointMapLayer WaypointMapLayer;
         private readonly IServerPlayer ServerPlayer;
-        private static readonly MethodInfo ResendWaypointsMethod =
-            typeof(WaypointMapLayer).GetMethod("ResendWaypoints", BindingFlags.NonPublic | BindingFlags.Instance);
         private static readonly MethodInfo RebuildMapComponentsMethod =
             typeof(WaypointMapLayer).GetMethod("RebuildMapComponents", BindingFlags.NonPublic | BindingFlags.Instance);
 
         private bool Valid => ServerPlayer != null && WaypointMapLayer != null 
-            && ResendWaypointsMethod != null && RebuildMapComponentsMethod != null;
+            && RebuildMapComponentsMethod != null;
 
         private string PlayerInfo => ServerPlayer != null ? $"{ServerPlayer.PlayerName} [{ServerPlayer.PlayerUID}]" : "NULL";
 
@@ -58,33 +56,13 @@ namespace Egocarib.AutoMapMarkers.Utilities
                 return;
             }
 
-            // If there's a dynamic component to the marker title, figure that out before creating the waypoint
-            string title = FormatDynamicTitle(settings.MarkerTitle, dynamicTitleComponent);
+            BlockPos coordinateOrigin = includeCoordinates ? MapMarkerMod.CoreServerAPI.World.DefaultSpawnPosition.AsBlockPos : null;
+            string title = WaypointRules.BuildTitle(settings.MarkerTitle, dynamicTitleComponent, position, coordinateOrigin);
 
-            if (includeCoordinates)
+            var playerWaypoints = WaypointMapLayer.Waypoints.Where(w => w.OwningPlayerUid == ServerPlayer.PlayerUID);
+            if (WaypointRules.IsCovered(playerWaypoints, position, title, settings.MarkerIcon, settings.MarkerColorInteger, settings.MarkerCoverageRadius))
             {
-                Vec3d playerFriendlyPos = position.Clone().Sub(MapMarkerMod.CoreServerAPI.World.DefaultSpawnPosition.AsBlockPos);
-                title = $"{title}  [{playerFriendlyPos.XInt}, {position.YInt}, {playerFriendlyPos.ZInt}]";
-            }
-            
-
-            foreach (Waypoint waypoint in WaypointMapLayer.Waypoints.Where(w => w.OwningPlayerUid == ServerPlayer.PlayerUID))
-            {
-                double xDiff = Math.Abs(waypoint.Position.X - position.X);
-                double zDiff = Math.Abs(waypoint.Position.Z - position.Z);
-                if (Math.Max(xDiff, zDiff) < settings.MarkerCoverageRadius)
-                {
-                    bool sameTitle = MatchingWaypointTitle(waypoint.Title, title);
-                    bool sameIcon = waypoint.Icon == settings.MarkerIcon;
-                    if (sameTitle && sameIcon)
-                    {
-                        int? settingColor = settings.MarkerColorInteger;
-                        if (settingColor == null || waypoint.Color == settingColor)
-                        {
-                            return; // Don't create another waypoint because this spot is too close to an existing waypoint
-                        }
-                    }
-                }
+                return; // Don't create another waypoint because this spot is too close to an existing waypoint
             }
 
             AddWaypointToMap(position, title, settings.MarkerIcon, settings.MarkerColorInteger, sendChatMessageToPlayer, settings.MarkerPinned);
@@ -144,24 +122,10 @@ namespace Egocarib.AutoMapMarkers.Utilities
             }
 
             Vec3d searchPosition = targetPosition ?? ServerPlayer.Entity.Pos.XYZ;
-            double closestWpDistance = double.MaxValue;
-            Waypoint closestWp = null;
+            List<Waypoint> playerWaypoints = WaypointMapLayer.Waypoints.Where(w => w.OwningPlayerUid == ServerPlayer.PlayerUID).ToList();
+            int closestIndex = WaypointRules.FindNearestIndex(playerWaypoints, searchPosition, titlePattern, maxRadius);
+            Waypoint closestWp = closestIndex >= 0 ? playerWaypoints[closestIndex] : null;
 
-            foreach (Waypoint wp in WaypointMapLayer.Waypoints.Where(w => w.OwningPlayerUid == ServerPlayer.PlayerUID))
-            {
-                if (titlePattern != null && (wp.Title == null || !wp.Title.Contains(titlePattern)))
-                    continue;
-
-                double thisDist = searchPosition.DistanceTo(wp.Position);
-                if (thisDist > maxRadius)
-                    continue;
-
-                if (thisDist < closestWpDistance)
-                {
-                    closestWpDistance = thisDist;
-                    closestWp = wp;
-                }
-            }
             if (closestWp != null)
             {
                 WaypointMapLayer.Waypoints.Remove(closestWp);
@@ -185,7 +149,7 @@ namespace Egocarib.AutoMapMarkers.Utilities
         {
             if (Valid)
             {
-                ResendWaypointsMethod.Invoke(WaypointMapLayer, new object[] { (ServerPlayer as IServerPlayer) });
+                WaypointMapLayer.ResendWaypoints(ServerPlayer);
             }
         }
 
@@ -221,53 +185,5 @@ namespace Egocarib.AutoMapMarkers.Utilities
             }
             return colors.ToArray();
         }
-
-        /// <summary>
-        /// Combines a marker title with an optional dynamic component, deduplicating
-        /// any shared prefix and unwrapping redundant parentheses.
-        /// e.g. "Lupine" + "Lupine (Blue)" → "Lupine (Blue)"
-        ///      "Traders" + "Agriculture trader" → "Traders (Agriculture trader)"
-        ///      "Wild crops" + "Flax" → "Wild crops (Flax)"
-        /// </summary>
-        internal static string FormatDynamicTitle(string markerTitle, string dynamicComponent)
-        {
-            if (string.IsNullOrEmpty(dynamicComponent))
-                return markerTitle;
-
-            // Strip the marker title from the front of the dynamic component (case-insensitive)
-            string trimmed = dynamicComponent;
-            if (trimmed.StartsWith(markerTitle, StringComparison.OrdinalIgnoreCase))
-            {
-                trimmed = trimmed.Substring(markerTitle.Length).TrimStart();
-            }
-
-            // Unwrap outer parentheses if present, e.g. "(Blue)" → "Blue"
-            if (trimmed.Length >= 2 && trimmed[0] == '(' && trimmed[trimmed.Length - 1] == ')')
-            {
-                trimmed = trimmed.Substring(1, trimmed.Length - 2).Trim();
-            }
-
-            if (string.IsNullOrEmpty(trimmed))
-                return markerTitle;
-
-            return $"{markerTitle} ({trimmed})";
-        }
-
-        public static bool MatchingWaypointTitle(string title1, string title2)
-        {
-            if (string.IsNullOrEmpty(title1) || string.IsNullOrEmpty(title2))
-                return title1 == title2;
-
-            // If the mod appended [X, Y, Z] coords to the title, don't include them in the comparison
-            if (title1.Last() == ']' && title2.Last() == ']')
-            {
-                var match1 = Regex.Match(title1, @"^(?<MarkerTitle>.+)  +\[\-?\d+, \-?\d+, \-?\d+\]$");
-                var match2 = Regex.Match(title2, @"^(?<MarkerTitle>.+)  +\[\-?\d+, \-?\d+, \-?\d+\]$");
-                if (match1.Success && match2.Success)
-                    return match1.Groups["MarkerTitle"].Value == match2.Groups["MarkerTitle"].Value;
-            }
-            return title1 == title2;
-        }
-
     }
 }

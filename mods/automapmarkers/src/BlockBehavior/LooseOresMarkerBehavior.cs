@@ -50,7 +50,7 @@ namespace Egocarib.AutoMapMarkers.BlockBehavior
                         {
                             bool shouldChat = config.ChatNotifyOnWaypointCreation;
                             Vec3d vecPos = pos.ToVec3d();
-                            MapMarkerMod.Network?.RequestWaypointFromServer(vecPos, settings, shouldChat, thing.DynamicTitleComponent);
+                            MapMarkerMod.Network?.RequestAddWaypoint(vecPos, settings, shouldChat, thing.DynamicTitleComponent);
                         }
                     }
                 }

@@ -45,7 +45,7 @@ namespace Egocarib.AutoMapMarkers.EntityBehavior
                                 {
                                     bool shouldChat = config.ChatNotifyOnWaypointCreation;
                                     Vec3d traderPos = entity.Pos.XYZ;
-                                    MapMarkerMod.Network?.RequestWaypointFromServer(traderPos, settings, shouldChat, thing.DynamicTitleComponent);
+                                    MapMarkerMod.Network?.RequestAddWaypoint(traderPos, settings, shouldChat, thing.DynamicTitleComponent);
                                 }
                             }
                         }

@@ -26,7 +26,9 @@ namespace Egocarib.AutoMapMarkers.Patches
         public static void TryUnmountPrefix(EntityAgent __instance)
         {
             CapturedSeat = null;
-            if (__instance is EntityPlayer player
+            // In single player the server thread runs these patches too; only the client's mount counts.
+            if (__instance.World?.Side == EnumAppSide.Client
+                && __instance is EntityPlayer player
                 && player.PlayerUID == MapMarkerMod.CoreClientAPI?.World?.Player?.PlayerUID)
             {
                 CapturedSeat = __instance.MountedOn;
@@ -46,7 +48,8 @@ namespace Egocarib.AutoMapMarkers.Patches
             if (!__result || seat == null)
                 return;
 
-            if (!(__instance is EntityPlayer player)
+            if (__instance.World?.Side != EnumAppSide.Client
+                || !(__instance is EntityPlayer player)
                 || player.PlayerUID != MapMarkerMod.CoreClientAPI?.World?.Player?.PlayerUID)
                 return;
 
@@ -63,7 +66,7 @@ namespace Egocarib.AutoMapMarkers.Patches
                 return;
 
             Vec3d boatPos = boatEntity.Pos.XYZ;
-            MapMarkerMod.Network?.RequestWaypointFromServer(
+            MapMarkerMod.Network?.RequestAddWaypoint(
                 position: boatPos,
                 settings: setting,
                 sendChatMessage: config.ChatNotifyOnBoatMarker);
@@ -79,7 +82,8 @@ namespace Egocarib.AutoMapMarkers.Patches
             if (!__result || onmount == null)
                 return;
 
-            if (!(__instance is EntityPlayer player)
+            if (__instance.World?.Side != EnumAppSide.Client
+                || !(__instance is EntityPlayer player)
                 || player.PlayerUID != MapMarkerMod.CoreClientAPI?.World?.Player?.PlayerUID)
                 return;
 
@@ -96,7 +100,7 @@ namespace Egocarib.AutoMapMarkers.Patches
                 return;
 
             Vec3d boatPos = boatEntity.Pos.XYZ;
-            MapMarkerMod.Network?.RequestWaypointDeletionAtPositionFromServer(
+            MapMarkerMod.Network?.RequestDeleteWaypointAt(
                 position: boatPos,
                 sendChatMessage: config.ChatNotifyOnBoatMarker,
                 titlePattern: setting.MarkerTitle,

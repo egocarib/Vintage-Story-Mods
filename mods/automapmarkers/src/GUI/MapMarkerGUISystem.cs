@@ -181,7 +181,7 @@ namespace Egocarib.AutoMapMarkers.GUI
                         EntityPos pos = ClientAPI.World.Player.Entity.Pos;
                         if (pos != null)
                         {
-                            MapMarkerMod.Network.RequestWaypointFromServer(
+                            MapMarkerMod.Network.RequestAddWaypoint(
                                 position: pos.XYZ,
                                 settings: customMarkerSettings,
                                 sendChatMessage: settings.ChatNotifyOnWaypointCreation);
@@ -206,7 +206,7 @@ namespace Egocarib.AutoMapMarkers.GUI
             if (settings.EnableWaypointDeletionHotkey)
             {
                 bool chatNotify = settings.ChatNotifyOnWaypointDeletion;
-                MapMarkerMod.Network.RequestNearestWaypointDeletionFromServer(chatNotify);
+                MapMarkerMod.Network.RequestDeleteNearestWaypoint(chatNotify);
             }
             else
             {
