@@ -35,6 +35,29 @@ namespace Egocarib.AutoMapMarkers.GUI
             ClientAPI = clientAPI;
             mapMarkerDialog = new MapMarkerGUI(ClientAPI, RegisterCustomHotkeys, RegisterDeleteHotkey, RegisterDetectHotkey);
             ClientAPI.Event.BlockTexturesLoaded += RegisterHotkeys;
+            ClientAPI.Event.LevelFinalize += ShowDisabledReminder;
+        }
+
+        /// <summary>
+        /// A few seconds after joining a world, tells the player how to enable the mod if it's disabled.
+        /// Shown on a limited number of joins in total; the remaining count is saved in the settings.
+        /// </summary>
+        private void ShowDisabledReminder()
+        {
+            ClientAPI.Event.RegisterCallback(_ =>
+            {
+                MapMarkerConfig.Settings settings = MapMarkerConfig.GetSettings(ClientAPI, false, false);
+                if (settings == null || !settings.DisableAllModFeatures || settings.DisabledRemindersLeft <= 0)
+                    return;
+
+                // Count it only once a settings file exists: on a new install, writing the file now would
+                // stop the server's default settings from being downloaded.
+                settings.DisabledRemindersLeft--;
+                if (MapMarkerConfig.CheckIfSettingsExist(ClientAPI))
+                    MapMarkerConfig.SaveSettings(ClientAPI, settings);
+                string hotkey = ClientAPI.Input.GetHotKeyByCode(MapMarkerGUI.HotkeyCode)?.CurrentMapping?.ToString();
+                ClientAPI.ShowChatMessage(Lang.Get("egocarib-mapmarkers:disabled-reminder", hotkey, settings.DisabledRemindersLeft));
+            }, 3000);
         }
 
         private void RegisterHotkeys()

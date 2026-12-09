@@ -47,6 +47,10 @@ namespace Egocarib.AutoMapMarkers.Settings
         }
 
         /// <summary>Gets the path to the ModConfig folder.</summary>
+        /// <summary>The full path of the folder holding settings.json (and its backups).</summary>
+        public static string GetSettingsDirectory(ICoreAPI api) =>
+            System.IO.Path.Combine(GetModConfigPath(api), MarkerSettingsPersistence.SettingsFolder);
+
         public static string GetModConfigPath(ICoreAPI api)
         {
             return api.GetOrCreateDataPath("ModConfig");
@@ -99,6 +103,8 @@ namespace Egocarib.AutoMapMarkers.Settings
             public bool ChatNotifyOnBoatMarker = false;
             [ProtoMember(2, IsRequired = true)]
             public bool DisableAllModFeatures = true;
+            /// <summary>How many more times the "mod is disabled" login reminder may be shown. Client-only; not sent over the network.</summary>
+            public int DisabledRemindersLeft = 3;
             [ProtoMember(3)]
             public double ConfigVersion = 3.00;  // 3.00 adds MapMarkerSettings_Misc and MapMarkerSettings_DeepOre
             [ProtoMember(4)]
@@ -1024,6 +1030,29 @@ namespace Egocarib.AutoMapMarkers.Settings
                 InitializeDefinitions(api);
 
             MarkerSettingsPersistence.SaveSettings(modConfigPath, settings, _cachedDefinitions);
+        }
+
+        /// <summary>
+        /// Resets every setting to its default. The current settings are saved first, then backed up
+        /// to a timestamped file and deleted. Whether the mod is enabled and the login reminder count
+        /// are kept, so a reset never switches the mod off or brings the reminder back.
+        /// </summary>
+        public static Settings ResetSettings(ICoreClientAPI api)
+        {
+            Settings previous = GetSettings(api);
+            string modConfigPath = GetModConfigPath(api);
+            if (_cachedDefinitions == null)
+                InitializeDefinitions(api);
+
+            SaveSettings(api, previous); // so the backup includes unsaved changes from the open dialog
+            MarkerSettingsPersistence.BackUpAndDeleteSettingsFile(modConfigPath);
+
+            // Load straight from defaults: GetSettings would re-migrate a legacy config file if one exists
+            Settings settings = MarkerSettingsPersistence.LoadSettings(modConfigPath, _cachedDefinitions);
+            settings.DisableAllModFeatures = previous.DisableAllModFeatures;
+            settings.DisabledRemindersLeft = previous.DisabledRemindersLeft;
+            SaveSettings(api, settings);
+            return settings;
         }
 
         /// <summary>

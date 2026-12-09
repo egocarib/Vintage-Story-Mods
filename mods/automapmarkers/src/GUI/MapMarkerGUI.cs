@@ -41,6 +41,7 @@ namespace Egocarib.AutoMapMarkers.GUI
         public int[] colors;
         private List<IAsset> loadedIconAssets;
         MapMarkerIconSettingsGUI iconConfigPopup;
+        GuiDialogConfirm resetConfirmDialog;
 
         public override string ToggleKeyCombinationCode { get { return HotkeyCode; } }
 
@@ -719,7 +720,8 @@ namespace Egocarib.AutoMapMarkers.GUI
                     text: hotkeyTooltipText,
                     font: CairoFont.WhiteSmallText(),
                     width: hotkeyTooltipWidth,
-                    bounds: uiToggleLabelBounds.FlatCopy())
+                    bounds: uiToggleLabelBounds.FlatCopy(),
+                    key: "hotkey-tooltip-1")
 
             .EndChildElements()
             .BeginChildElements(markerOptionRowBounds = markerOptionRowBounds.BelowCopy())
@@ -796,7 +798,8 @@ namespace Egocarib.AutoMapMarkers.GUI
                     text: hotkeyTooltipText,
                     font: CairoFont.WhiteSmallText(),
                     width: hotkeyTooltipWidth,
-                    bounds: uiToggleLabelBounds.FlatCopy())
+                    bounds: uiToggleLabelBounds.FlatCopy(),
+                    key: "hotkey-tooltip-2")
 
             .EndChildElements()
             .BeginChildElements(markerOptionRowBounds = markerOptionRowBounds.BelowCopy())
@@ -819,7 +822,8 @@ namespace Egocarib.AutoMapMarkers.GUI
                     text: hotkeyTooltipText,
                     font: CairoFont.WhiteSmallText(),
                     width: hotkeyTooltipWidth,
-                    bounds: uiToggleLabelBounds.FlatCopy())
+                    bounds: uiToggleLabelBounds.FlatCopy(),
+                    key: "hotkey-tooltip-3")
 
             .EndChildElements();
 
@@ -858,6 +862,20 @@ namespace Egocarib.AutoMapMarkers.GUI
                     text: Lang.Get("egocarib-mapmarkers:disable-mod"),
                     font: CairoFont.WhiteSmallishText(),
                     bounds: uiToggleLabelBounds = uiToggleLabelBounds.FlatCopy().WithParent(markerOptionRowBounds))
+
+            .EndChildElements();
+
+            string resetLabel = Lang.Get("egocarib-mapmarkers:reset-settings");
+            SingleComposer
+            .BeginChildElements(markerOptionRowBounds = markerOptionRowBounds.BelowCopy(0, 10))
+
+                // Reset every setting to its default (asks for confirmation first)
+                .AddSmallButton(
+                    text: resetLabel,
+                    onClick: OnResetSettingsClicked,
+                    bounds: ElementBounds.Fixed(0, 0, GetFontTextWidth(CairoFont.SmallButtonText(), resetLabel), 30).WithParent(markerOptionRowBounds),
+                    style: EnumButtonStyle.Normal,
+                    key: "button-reset-settings")
 
             .EndChildElements();
 
@@ -949,6 +967,54 @@ namespace Egocarib.AutoMapMarkers.GUI
                 SetupDialog();  // Redraw GUI
             };
             return true;
+        }
+
+        /// <summary>
+        /// Called when the "Reset Defaults" button is clicked. Asks the player to confirm first.
+        /// </summary>
+        private bool OnResetSettingsClicked()
+        {
+            resetConfirmDialog = new GuiDialogConfirm(capi,
+                Lang.Get("egocarib-mapmarkers:reset-settings-confirm", MapMarkerConfig.GetSettingsDirectory(capi)),
+                OnResetSettingsConfirmed);
+            resetConfirmDialog.TryOpen();
+            return true;
+        }
+
+        /// <summary>
+        /// Turns off this dialog's tooltips while the reset confirmation is open, so tooltips of the
+        /// controls underneath it don't pop up over it (the game checks tooltip hover while drawing).
+        /// </summary>
+        public override void OnRenderGUI(float deltaTime)
+        {
+            bool showTooltips = resetConfirmDialog?.IsOpened() != true;
+            for (int i = 1; i <= 3; i++)
+                SingleComposer?.GetHoverText("hotkey-tooltip-" + i)?.SetAutoDisplay(showTooltips);
+            base.OnRenderGUI(deltaTime);
+        }
+
+        /// <summary>
+        /// Called when the reset confirmation closes. On confirm, resets all settings and redraws the dialog.
+        /// </summary>
+        private void OnResetSettingsConfirmed(bool confirmed)
+        {
+            if (!confirmed)
+                return;
+            try
+            {
+                ModSettings = MapMarkerConfig.ResetSettings(capi);
+            }
+            catch (Exception e)
+            {
+                MessageUtil.LogError("Failed to reset settings to defaults: " + e.Message);
+                return;
+            }
+            Layout = ModSettings.GetMapMarkerSettingLayout();
+            if (IsOpened())
+            {
+                SetupDialog();
+                capi.Gui.RequestFocus(this);
+            }
         }
 
         /// <summary>

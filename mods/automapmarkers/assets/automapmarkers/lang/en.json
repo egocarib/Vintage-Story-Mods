@@ -34,6 +34,9 @@
   "egocarib-mapmarkers:enable-delete-hotkey": "Enable hotkey to delete nearest map marker",
   "egocarib-mapmarkers:disable-mod": "Temporarily disable the Auto Map Markers mod",
   "egocarib-mapmarkers:re-enable-mod": "Click to enable the Auto Map Markers mod",
+  "egocarib-mapmarkers:reset-settings": "Reset Defaults",
+  "egocarib-mapmarkers:reset-settings-confirm": "Reset all Auto Map Markers settings to their defaults? Your current settings will be saved as a backup in the following directory:\n{0}",
+  "egocarib-mapmarkers:disabled-reminder": "Auto Map Markers is disabled. Press {0} to open its settings and enable it. ({p1:This message will no longer be shown|This login message will show # more time|This login message will show # more times})",
 
   "egocarib-mapmarkers:config-keybind-name": "Auto Map Marker Config",
   "egocarib-mapmarkers:config-keybind-custom1": "Add Custom Marker 1",

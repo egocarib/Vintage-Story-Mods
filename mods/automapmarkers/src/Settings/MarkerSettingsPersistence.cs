@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Egocarib.AutoMapMarkers.Utilities;
@@ -67,6 +68,7 @@ namespace Egocarib.AutoMapMarkers.Settings
             public bool EnableDetectHotkey { get; set; } = false;
             public bool ChatNotifyOnBoatMarker { get; set; } = false;
             public bool DisableAllModFeatures { get; set; } = true;
+            public int DisabledRemindersLeft { get; set; } = 3;
             public Dictionary<string, MarkerOverride> MarkerOverrides { get; set; } = new Dictionary<string, MarkerOverride>();
             public Dictionary<string, bool> ExpandStates { get; set; } = new Dictionary<string, bool>();
         }
@@ -115,6 +117,7 @@ namespace Egocarib.AutoMapMarkers.Settings
                 settings.EnableDetectHotkey = settingsFile.EnableDetectHotkey;
                 settings.ChatNotifyOnBoatMarker = settingsFile.ChatNotifyOnBoatMarker;
                 settings.DisableAllModFeatures = settingsFile.DisableAllModFeatures;
+                settings.DisabledRemindersLeft = settingsFile.DisabledRemindersLeft;
                 settings.ConfigVersion = settingsFile.ConfigVersion;
             }
 
@@ -191,7 +194,8 @@ namespace Egocarib.AutoMapMarkers.Settings
                 SuppressMarkerOnFarmland = settings.SuppressMarkerOnFarmland,
                 EnableDetectHotkey = settings.EnableDetectHotkey,
                 ChatNotifyOnBoatMarker = settings.ChatNotifyOnBoatMarker,
-                DisableAllModFeatures = settings.DisableAllModFeatures
+                DisableAllModFeatures = settings.DisableAllModFeatures,
+                DisabledRemindersLeft = settings.DisabledRemindersLeft
             };
 
             var definedLabels = new HashSet<string>(CustomMarkerEntries.Select(e => e.Label));
@@ -253,6 +257,27 @@ namespace Egocarib.AutoMapMarkers.Settings
 
             string json = JsonConvert.SerializeObject(settingsFile, Formatting.Indented);
             File.WriteAllText(settingsPath, json);
+        }
+
+        /// <summary>
+        /// Copies settings.json to a timestamped backup next to it (never overwriting an earlier
+        /// backup), then deletes it. Does nothing if there is no settings file.
+        /// </summary>
+        public static void BackUpAndDeleteSettingsFile(string modConfigPath)
+        {
+            string settingsDir = Path.Combine(modConfigPath, SettingsFolder);
+            string settingsPath = Path.Combine(settingsDir, SettingsFileName);
+            if (!File.Exists(settingsPath))
+                return;
+
+            string stamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
+            string backupPath = Path.Combine(settingsDir, $"{SettingsFileName}.{stamp}.bak");
+            for (int n = 2; File.Exists(backupPath); n++)
+                backupPath = Path.Combine(settingsDir, $"{SettingsFileName}.{stamp}-{n}.bak");
+
+            File.Copy(settingsPath, backupPath);
+            File.Delete(settingsPath);
+            MessageUtil.Log($"Settings reset to defaults. Previous settings backed up to {backupPath}");
         }
 
         /// <summary>
