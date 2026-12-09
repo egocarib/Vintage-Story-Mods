@@ -38,7 +38,7 @@ namespace Egocarib.AutoMapMarkers.Utilities
         /// </summary>
         public static void LogError(string message)
         {
-            Log($"[Auto Map Markers] {message}", EnumLogType.Error);
+            Log(message, EnumLogType.Error);
         }
     }
 }
