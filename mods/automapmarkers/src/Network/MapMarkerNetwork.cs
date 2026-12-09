@@ -271,6 +271,9 @@ namespace Egocarib.AutoMapMarkers.Network
         /// </remarks>
         public void RequestAddWaypoint(Vec3d position, AutoMapMarkerSetting settings, bool sendChatMessage, string dynamicTitleComponent = null)
         {
+            // Disabled markers would be ignored anyway; don't send a request (e.g. one per mined block)
+            if (settings != null && !settings.Enabled) return;
+
             var modSettings = ValidateClientRequest("map marker creation");
             if (modSettings == null) return;
 

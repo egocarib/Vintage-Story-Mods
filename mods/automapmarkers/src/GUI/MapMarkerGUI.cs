@@ -86,14 +86,14 @@ namespace Egocarib.AutoMapMarkers.GUI
 
         private string GetWaypointIconName(string iconName)
         {
-            return $"wp{iconName.UcFirst()}";
+            return $"wp{iconName?.UcFirst()}";
         }
 
         private void LoadColorOptions()
         {
             List<MapLayer> mapLayers = capi.ModLoader?.GetModSystem<WorldMapManager>()?.MapLayers;
             WaypointMapLayer wml = mapLayers?.FirstOrDefault((MapLayer l) => l is WaypointMapLayer) as WaypointMapLayer;
-            if (wml != null)
+            if (wml?.WaypointColors?.Count > 0)
             {
                 colors = wml.WaypointColors.ToArray();
             }
@@ -419,9 +419,10 @@ namespace Egocarib.AutoMapMarkers.GUI
                 .EndChildElements();
                 markerOptionRowBounds = markerOptionRowBounds.BelowCopy().WithFixedHeight(rowHeight);
 
+                int customNumber = 0;
                 foreach (var customEntry in Layout.CustomEntries)
                 {
-                    ComposeMarkerRow(customEntry.Key, customEntry.Value, ref markerOptionRowBounds, disabledFont,
+                    ComposeMarkerRow("custom-marker-" + ++customNumber, customEntry.Key, customEntry.Value, ref markerOptionRowBounds, disabledFont,
                         markerOptionPromptBounds, markerOptionToggleBounds, markerOptionDisabledMessage,
                         markerOptionIconColorButtonBounds);
                 }
@@ -479,7 +480,7 @@ namespace Egocarib.AutoMapMarkers.GUI
                     }
                     else
                     {
-                        ComposeMarkerRow(entry.DisplayName, entry.Setting, ref markerOptionRowBounds, disabledFont,
+                        ComposeMarkerRow(entry.EntryLabel, entry.DisplayName, entry.Setting, ref markerOptionRowBounds, disabledFont,
                             promptBounds, toggleBounds, disabledBounds, iconBounds);
                     }
                 }
@@ -528,11 +529,10 @@ namespace Egocarib.AutoMapMarkers.GUI
                 ElementBounds subDisabled = disabledBounds.FlatCopy().WithFixedOffset(subIndent, 0);
                 ElementBounds subIcon = iconBounds.FlatCopy().WithFixedOffset(subIndent, 0);
 
-                string subKeyPrefix = entry.EntryLabel + "-";
                 foreach (var sub in entry.SubEntries)
                 {
-                    ComposeMarkerRow(sub.DisplayName, sub.Setting, ref markerOptionRowBounds, disabledFont,
-                        subPrompt, subToggle, subDisabled, subIcon, keyPrefix: subKeyPrefix);
+                    ComposeMarkerRow(entry.EntryLabel + "-" + sub.EntryLabel, sub.DisplayName, sub.Setting, ref markerOptionRowBounds, disabledFont,
+                        subPrompt, subToggle, subDisabled, subIcon);
                 }
             }
             else
@@ -547,8 +547,8 @@ namespace Egocarib.AutoMapMarkers.GUI
 
                     // Capture current row bounds before ref is modified by ComposeMarkerRow
                     var currentRowBounds = markerOptionRowBounds;
-                    ComposeMarkerRow(entry.DisplayName, entry.Setting, ref markerOptionRowBounds, disabledFont,
-                        promptBounds, toggleBounds, disabledBounds, iconBounds, keyPrefix: "",
+                    ComposeMarkerRow(entry.EntryLabel, entry.DisplayName, entry.Setting, ref markerOptionRowBounds, disabledFont,
+                        promptBounds, toggleBounds, disabledBounds, iconBounds,
                         expandButton: () => {
                             SingleComposer.AddExpandButton(
                                 onClick: () => { ToggleExpand(capturedEntry); },
@@ -585,14 +585,15 @@ namespace Egocarib.AutoMapMarkers.GUI
 
         /// <summary>
         /// Composes a single marker option row (label + toggle + icon button or disabled text).
+        /// rowKey names the row's elements; it must be stable and unique, so it is never the
+        /// translated title (two markers can share a translation).
         /// </summary>
-        private void ComposeMarkerRow(string markerSettingTitle, AutoMapMarkerSetting markerSetting,
+        private void ComposeMarkerRow(string rowKey, string markerSettingTitle, AutoMapMarkerSetting markerSetting,
             ref ElementBounds markerOptionRowBounds, CairoFont disabledFont,
             ElementBounds markerOptionPromptBounds, ElementBounds markerOptionToggleBounds,
             ElementBounds markerOptionDisabledMessage, ElementBounds markerOptionIconColorButtonBounds,
-            string keyPrefix = "", Action expandButton = null)
+            Action expandButton = null)
         {
-            string keyBase = keyPrefix + markerSettingTitle;
             double[] markerColorRGBADoubles = markerSetting.MarkerColorInteger.HasValue
                 ? ColorUtil.ToRGBADoubles(markerSetting.MarkerColorInteger.Value)
                 : new double[] { 1.0, 1.0, 1.0, 1.0 };
@@ -605,12 +606,12 @@ namespace Egocarib.AutoMapMarkers.GUI
                 text: markerSettingTitle,
                 font: CairoFont.WhiteSmallishText(),
                 bounds: labelBounds,
-                key: keyBase + "-auto-markers-label")
+                key: rowKey + "-auto-markers-label")
 
             .AddInteractiveSwitch(
                 onToggle: OnMarkerToggleEnabled,
                 bounds: markerOptionToggleBounds.FlatCopy().WithParent(markerOptionRowBounds),
-                key: keyBase + "-auto-markers-enabled");
+                key: rowKey + "-auto-markers-enabled");
 
             // Add expand button first (before disabled text) to test click dispatch order
             expandButton?.Invoke();
@@ -624,7 +625,7 @@ namespace Egocarib.AutoMapMarkers.GUI
                     onClick: () => { return OnIconColorButtonClick(CurrentTab, markerSettingTitle, markerSetting); },
                     bounds: markerOptionIconColorButtonBounds.FlatCopy().WithParent(markerOptionRowBounds),
                     style: EnumButtonStyle.Normal,
-                    key: keyBase + "-auto-markers-icon")
+                    key: rowKey + "-auto-markers-icon")
 
             .EndIf()
             .AddIf(markerSetting.Enabled == false)
@@ -633,13 +634,13 @@ namespace Egocarib.AutoMapMarkers.GUI
                     text: Lang.Get("egocarib-mapmarkers:disabled"),
                     font: disabledFont,
                     bounds: markerOptionDisabledMessage.FlatCopy().WithParent(markerOptionRowBounds),
-                    key: keyBase + "-auto-markers-disabled")
+                    key: rowKey + "-auto-markers-disabled")
 
             .EndIf();
 
             SingleComposer.EndChildElements(); // markerOptionRowBounds
 
-            SingleComposer.GetInteractiveSwitch(keyBase + "-auto-markers-enabled").SetValue(markerSetting.Enabled);
+            SingleComposer.GetInteractiveSwitch(rowKey + "-auto-markers-enabled").SetValue(markerSetting.Enabled);
 
             markerOptionRowBounds = markerOptionRowBounds.BelowCopy();
         }
@@ -910,29 +911,29 @@ namespace Egocarib.AutoMapMarkers.GUI
                         {
                             if (entry.IsExpanded && entry.SubEntries != null)
                             {
-                                string subKeyPrefix = entry.EntryLabel + "-";
                                 foreach (var sub in entry.SubEntries)
                                 {
-                                    var sw = SingleComposer.GetInteractiveSwitch(subKeyPrefix + sub.DisplayName + "-auto-markers-enabled");
+                                    var sw = SingleComposer.GetInteractiveSwitch(entry.EntryLabel + "-" + sub.EntryLabel + "-auto-markers-enabled");
                                     if (sw != null) sub.Setting.Enabled = sw.On;
                                 }
                             }
                             else if (entry.Setting != null)
                             {
-                                var sw = SingleComposer.GetInteractiveSwitch(entry.DisplayName + "-auto-markers-enabled");
+                                var sw = SingleComposer.GetInteractiveSwitch(entry.EntryLabel + "-auto-markers-enabled");
                                 if (sw != null) entry.Setting.Enabled = sw.On;
                             }
                         }
                         else if (entry.Setting != null)
                         {
-                            var sw = SingleComposer.GetInteractiveSwitch(entry.DisplayName + "-auto-markers-enabled");
+                            var sw = SingleComposer.GetInteractiveSwitch(entry.EntryLabel + "-auto-markers-enabled");
                             if (sw != null) entry.Setting.Enabled = sw.On;
                         }
                     }
             // Update custom entries
+            int customNumber = 0;
             foreach (var customEntry in Layout.CustomEntries)
             {
-                var sw = SingleComposer.GetInteractiveSwitch(customEntry.Key + "-auto-markers-enabled");
+                var sw = SingleComposer.GetInteractiveSwitch("custom-marker-" + ++customNumber + "-auto-markers-enabled");
                 if (sw != null) customEntry.Value.Enabled = sw.On;
             }
             SetupDialog(); // Redraw GUI

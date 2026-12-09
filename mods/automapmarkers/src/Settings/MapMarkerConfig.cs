@@ -887,24 +887,17 @@ namespace Egocarib.AutoMapMarkers.Settings
                 {
                     get
                     {
-                        System.Drawing.Color parsedColor;
-                        if (MarkerColor.StartsWith("#", StringComparison.Ordinal))
+                        string color = MarkerColor?.Trim();
+                        if (string.IsNullOrEmpty(color))
+                            return null;
+                        if (color.StartsWith("#", StringComparison.Ordinal))
                         {
-                            try
-                            {
-                                int argb = Int32.Parse(MarkerColor.Replace("#", ""), NumberStyles.HexNumber);
-                                parsedColor = System.Drawing.Color.FromArgb(argb);
-                            }
-                            catch (FormatException)
-                            {
-                                return null;
-                            }
+                            return Int32.TryParse(color.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int argb)
+                                ? argb
+                                : null;
                         }
-                        else
-                        {
-                            parsedColor = System.Drawing.Color.FromName(MarkerColor);
-                        }
-                        return parsedColor.ToArgb();
+                        System.Drawing.Color namedColor = System.Drawing.Color.FromName(color);
+                        return namedColor.IsKnownColor ? namedColor.ToArgb() : null;
                     }
                 }
 

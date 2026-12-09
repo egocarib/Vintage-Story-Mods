@@ -105,8 +105,11 @@ namespace Egocarib.AutoMapMarkers.GUI
 
         private bool OnSave()
         {
-            settings.MarkerIcon = icons[selectedIconIndex];
-            settings.MarkerColor = ColorUtil.Int2Hex(colors[selectedColorIndex]);
+            // The lists can be empty (no icons or colors loaded); keep the current value then
+            if (selectedIconIndex >= 0 && selectedIconIndex < icons.Length)
+                settings.MarkerIcon = icons[selectedIconIndex];
+            if (selectedColorIndex >= 0 && selectedColorIndex < colors.Length)
+                settings.MarkerColor = ColorUtil.Int2Hex(colors[selectedColorIndex]);
             settings.MarkerTitle = SingleComposer.GetTextInput($"{GuiPrefix}-nameInput").GetText();
             settings.MarkerPinned = SingleComposer.GetSwitch($"{GuiPrefix}-pinnedSwitch").On;
             settings.MarkerCoverageRadius = SingleComposer.GetSlider($"{GuiPrefix}-radiusSlider").GetValue();
